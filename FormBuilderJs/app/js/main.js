@@ -130,8 +130,17 @@ let formHistory = [];
 let historyIndex = -1;
 let isSavingState = false;
 
+// Resource mode: builder opened from the Add Resource page via ?fromAddResource=true
+function isResourceMode() {
+    return new URLSearchParams(window.location.search).get('fromAddResource') === 'true';
+}
+
+function getDefaultFormName() {
+    return isResourceMode() ? 'Untitled Resource' : 'Untitled Form';
+}
+
 // Form details tracking
-let currentFormName = 'Untitled Form';
+let currentFormName = getDefaultFormName();
 let formTags = [];
 let formMetadata = {
     title: '',
@@ -143,7 +152,16 @@ function clearPreviewSessionStorage() {
     sessionStorage.removeItem('submissionData');
     sessionStorage.removeItem('previewFormId');
     sessionStorage.removeItem('previewFormSchema');
-    console.log('✅ Cleared preview session storage keys');
+    console.log('Cleared preview session storage keys');
+}
+
+function clearBuilderSessionState() {
+    sessionStorage.removeItem('editingFormId');
+    sessionStorage.removeItem('editingFormData');
+    sessionStorage.removeItem('editingFormTenantId');
+    sessionStorage.removeItem('copyingFormData');
+    sessionStorage.removeItem('hasSeenUpdateModal');
+    clearPreviewSessionStorage();
 }
 
 //
@@ -181,7 +199,7 @@ function loadFormJsonIntoBuilder(formJson) {
                     tags: (firstForm.tags && Array.isArray(firstForm.tags)) ? firstForm.tags : [],
                     formKey: Object.keys(formJson.forms)[0]
                 };
-                console.log('📋 Extracted form metadata:', extractedFormMetadata);
+                console.log(' Extracted form metadata:', extractedFormMetadata);
                 formJson = { components: firstForm.components || [] };
             }
         }
@@ -199,7 +217,7 @@ function loadFormJsonIntoBuilder(formJson) {
                 tags: (firstForm.tags && Array.isArray(firstForm.tags)) ? firstForm.tags : [],
                 formKey: firstForm.name || ''
             };
-            console.log('📋 Extracted form metadata:', extractedFormMetadata);
+            console.log(' Extracted form metadata:', extractedFormMetadata);
             formJson = { components: firstForm.components || [] };
         }
         else if (Array.isArray(formJson)) {
@@ -257,7 +275,7 @@ const saveFormState = function() {
         const schemaStr = JSON.stringify(schema);
         formHistory.push(schemaStr);
         historyIndex++;
-        console.log('✓ Form state saved. History length:', formHistory.length, 'Index:', historyIndex);
+        console.log(' Form state saved. History length:', formHistory.length, 'Index:', historyIndex);
     }
 };
 
@@ -265,7 +283,7 @@ const saveFormState = function() {
 // Populate form details from extracted metadata
 //
 function populateFormDetails() {
-    console.log('🔧 Populating form details from metadata...');
+    console.log(' Populating form details from metadata...');
     console.log('Current formTags:', formTags);
     console.log('formMetadata:', formMetadata);
     if (typeof $ === 'undefined') return;
@@ -311,7 +329,7 @@ function populateFormDetails() {
         // Render tags
         $('#tagContainer').empty();
         if (formTags && formTags.length > 0) {
-            console.log('🏷️ Rendering', formTags.length, 'tags');
+            console.log(' Rendering', formTags.length, 'tags');
             formTags.forEach(function(tag) {
                 const cleanTag = tag.trim();
                 if (cleanTag) {
@@ -331,13 +349,13 @@ function populateFormDetails() {
                         tagEl.remove();
                     });
                     document.getElementById('tagContainer').appendChild(tagEl);
-                    console.log('✓ Tag rendered:', cleanTag);
+                    console.log(' Tag rendered:', cleanTag);
                 }
             });
         } else {
             console.log('No tags to render');
         }
-        console.log('✓ Form details populated');
+        console.log(' Form details populated');
     } catch (e) {
         console.error('Error populating form details:', e);
     }
@@ -351,7 +369,7 @@ const performUndo = function() {
         historyIndex--;
         const previousSchema = JSON.parse(formHistory[historyIndex]);
         
-        console.log('✓ Performing undo to index:', historyIndex, 'Components:', previousSchema?.components?.length || 0);
+        console.log(' Performing undo to index:', historyIndex, 'Components:', previousSchema?.components?.length || 0);
         
         // Clear the builder and recreate with previous schema
         const builderContainer = document.getElementById('builder');
@@ -364,26 +382,26 @@ const performUndo = function() {
         Formio.builder(builderContainer, previousSchema)
             .then(function(newBuilder) {
                 builderInstance = newBuilder;
-                console.log('✓ Builder recreated for undo');
+                console.log(' Builder recreated for undo');
                 
                 // Re-attach the change listener
                 if (builderInstance) {
-                    console.log('📡 Attaching change listener after undo');
+                    console.log(' Attaching change listener after undo');
                     builderInstance.on('change', function(schema) {
-                        console.log('📢 Change event fired after undo! Components:', schema?.components?.length || 0);
+                        console.log(' Change event fired after undo! Components:', schema?.components?.length || 0);
                         saveFormState();
                     });
                 }
                 
                 isSavingState = false;
-                console.log('✓ Undo completed. Form restored to index:', historyIndex);
+                console.log(' Undo completed. Form restored to index:', historyIndex);
             })
             .catch(function(err) {
                 isSavingState = false;
-                console.error('✗ Error during undo:', err);
+                console.error(' Error during undo:', err);
             });
     } else {
-        console.log('✗ Nothing to undo (index is at start)');
+        console.log(' Nothing to undo (index is at start)');
     }
 };
 
@@ -395,7 +413,7 @@ const performRedo = function() {
         historyIndex++;
         const nextSchema = JSON.parse(formHistory[historyIndex]);
         
-        console.log('✓ Performing redo to index:', historyIndex, 'Components:', nextSchema?.components?.length || 0);
+        console.log('Performing redo to index:', historyIndex, 'Components:', nextSchema?.components?.length || 0);
         
         // Clear the builder and recreate with next schema
         const builderContainer = document.getElementById('builder');
@@ -408,13 +426,13 @@ const performRedo = function() {
         Formio.builder(builderContainer, nextSchema)
             .then(function(newBuilder) {
                 builderInstance = newBuilder;
-                console.log('✓ Builder recreated for redo');
+                console.log(' Builder recreated for redo');
                 
                 // Re-attach the change listener
                 if (builderInstance) {
                     console.log('📡 Attaching change listener after redo');
                     builderInstance.on('change', function(schema) {
-                        console.log('📢 Change event fired after redo! Components:', schema?.components?.length || 0);
+                        console.log(' Change event fired after redo! Components:', schema?.components?.length || 0);
                         saveFormState();
                     });
                 }
@@ -487,8 +505,14 @@ var editingFormData = null;
 var isCopyingForm = false;
 
 try {
+    if (isResourceMode()) {
+        console.log(' Fresh-create flow detected from Add Resource page; clearing stale builder state.');
+        clearBuilderSessionState();
+        const navbarNameInput = document.querySelector('.form-name-input');
+        if (navbarNameInput) navbarNameInput.value = currentFormName;
+    }
     const editingFormDataStr = sessionStorage.getItem('editingFormData');
-    console.log('📋 Checking editing form data... Found:', !!editingFormDataStr);
+    console.log('Checking editing form data... Found:', !!editingFormDataStr);
     if (editingFormDataStr) {
         editingFormData = JSON.parse(editingFormDataStr);
         
@@ -496,9 +520,9 @@ try {
         // This handles both cases: when tenantId came from form AND when it came from URL context
         if (editingFormData.tenantId) {
             sessionStorage.setItem('editingFormTenantId', editingFormData.tenantId);
-            console.log('✅ TenantId synced to sessionStorage:', editingFormData.tenantId);
+            console.log(' TenantId synced to sessionStorage:', editingFormData.tenantId);
         } else {
-            console.log('⚠️ Warning: editingFormData.tenantId is empty. SessionStorage tenantId:', sessionStorage.getItem('editingFormTenantId'));
+            console.log(' Warning: editingFormData.tenantId is empty. SessionStorage tenantId:', sessionStorage.getItem('editingFormTenantId'));
         }
         
         // Store the form name and tags from editing data
@@ -524,10 +548,10 @@ try {
     } else {
         // Check for copy form data
         const copyingFormDataStr = sessionStorage.getItem('copyingFormData');
-        console.log('📋 Checking copying form data... Found:', !!copyingFormDataStr);
+        console.log(' Checking copying form data... Found:', !!copyingFormDataStr);
         if (copyingFormDataStr) {
             const copyingFormData = JSON.parse(copyingFormDataStr);
-            console.log('📋 Loading form for copying (schema only)');
+            console.log(' Loading form for copying (schema only)');
             isCopyingForm = true;
             
             // Parse the components - but DON'T populate form details
@@ -536,7 +560,7 @@ try {
                     initialFormSchema = typeof copyingFormData.components === 'string' 
                         ? JSON.parse(copyingFormData.components) 
                         : copyingFormData.components;
-                    console.log('✓ Form components parsed successfully for copy. Components:', initialFormSchema.components?.length || (Array.isArray(initialFormSchema) ? initialFormSchema.length : 0));
+                    console.log(' Form components parsed successfully for copy. Components:', initialFormSchema.components?.length || (Array.isArray(initialFormSchema) ? initialFormSchema.length : 0));
                 } catch (e) {
                     console.error('Error parsing form components for copy:', e);
                     initialFormSchema = {};
@@ -563,11 +587,11 @@ loadFormJsonIntoBuilder(initialFormSchema)
     if (!isCopyingForm) {
         populateFormDetails();
     } else {
-        console.log('⏭️ Skipping form details population for copy operation');
+        console.log(' Skipping form details population for copy operation');
     }
 
     // Save initial form state
-    console.log('💾 Saving initial form state...');
+    console.log(' Saving initial form state...');
     const initialSchema = builderInstance.schema;
     if (initialSchema) {
         formHistory.push(JSON.stringify(initialSchema));
@@ -577,15 +601,15 @@ loadFormJsonIntoBuilder(initialFormSchema)
 
     // Listen for form changes to save history
     if (builderInstance) {
-        console.log('📡 Attaching change event listener to builder');
+        console.log(' Attaching change event listener to builder');
         builderInstance.on('change', function(schema) {
-            console.log('📢 Change event fired! Components:', schema?.components?.length || 0);
+            console.log(' Change event fired! Components:', schema?.components?.length || 0);
             saveFormState();
         });
     }
 
     // Load Custom Resources from API
-    console.log('🔄 Loading custom resources from API...');
+    console.log(' Loading custom resources from API...');
     const apiBaseUrl = 'http://localhost:5155';
     
     fetch(`${apiBaseUrl}/api/resources`)
@@ -746,21 +770,21 @@ loadFormJsonIntoBuilder(initialFormSchema)
                         // Fall back to original implementation
                         return originalGetComponentInfo.call(this, key, group);
                     };
-                    console.log('✓ Patched getComponentInfo for custom resources');
+                    console.log(' Patched getComponentInfo for custom resources');
                 }
                 
                 // Trigger redraw
                 if (typeof builderInstance.triggerRedraw === 'function') {
                     builderInstance.triggerRedraw();
-                    console.log('✓ Builder redrawn with custom resources');
+                    console.log(' Builder redrawn with custom resources');
                 } else if (typeof builderInstance.redraw === 'function') {
                     builderInstance.redraw();
-                    console.log('✓ Builder redrawn (using redraw)');
+                    console.log(' Builder redrawn (using redraw)');
                 }
             }
         })
         .catch(error => {
-            console.warn('⚠ Could not load custom resources:', error);
+            console.warn('Could not load custom resources:', error);
         });
 
 
@@ -808,21 +832,20 @@ loadFormJsonIntoBuilder(initialFormSchema)
 function ClearBuilder() {
     console.log("Opening new edit workspace");
     
-    // Clear session storage
-    console.log('🧹 Clearing session storage...');
-    sessionStorage.removeItem('editingFormId');
-    sessionStorage.removeItem('editingFormData');
-    sessionStorage.removeItem('copyingFormData');
-    console.log('✓ Session storage cleared');
-    
+    // Clear all builder-related session data before resetting the UI so a fresh
+    // page load does not repopulate stale edit/copy/preview values.
+    console.log(' Clearing builder session state...');
+    clearBuilderSessionState();
+    console.log(' Builder session state cleared');
+
     // Reset builder and history
     formHistory = [];
     historyIndex = -1;
     
     // Reset form details
     if (typeof $ !== 'undefined') {
-        console.log('🧹 Clearing form details...');
-        currentFormName = 'Untitled Form';
+        console.log(' Clearing form details...');
+        currentFormName = getDefaultFormName();
         formTags = [];
         $('#formNameInput').val('');
         $('#formTitleInput').val('');
@@ -833,8 +856,8 @@ function ClearBuilder() {
     }
     
     // Reset the form name in navbar
-    $('.form-name-input').val('Untitled Form');
-    console.log('✓ Navbar form name reset to "Untitled Form"');
+    $('.form-name-input').val(currentFormName);
+    console.log('✓ Navbar form name reset to "' + currentFormName + '"');
     
     // Close menu if open
     const menu = document.getElementById('dropdownMenu');
@@ -847,8 +870,12 @@ function ClearBuilder() {
     }
     
     // Reset builder
+    const builderContainer = document.getElementById('builder');
+    if (builderContainer) {
+        builderContainer.innerHTML = '';
+    }
     Formio.builder(
-        document.getElementById('builder'),
+        builderContainer,
         {}
     )
     .then(function(builder){
@@ -856,7 +883,7 @@ function ClearBuilder() {
         console.log("New Builder Loaded");
         
         // Save initial state
-        console.log('💾 Saving new builder initial state...');
+        console.log(' Saving new builder initial state...');
         const newSchema = builderInstance.schema;
         if (newSchema) {
             formHistory.push(JSON.stringify(newSchema));
@@ -866,9 +893,9 @@ function ClearBuilder() {
         
         // Attach change listener
         if (builderInstance) {
-            console.log('📡 Attaching change event listener to new builder');
+            console.log(' Attaching change event listener to new builder');
             builderInstance.on('change', function(schema) {
-                console.log('📢 Change event fired! Components:', schema?.components?.length || 0);
+                console.log(' Change event fired! Components:', schema?.components?.length || 0);
                 saveFormState();
             });
         }
@@ -1036,19 +1063,19 @@ try {
                 populateFormDetails();
                 
                 // Save loaded form state to history
-                console.log('💾 Saving loaded JSON form state...');
+                console.log(' Saving loaded JSON form state...');
                 const loadedSchema = builderInstance.schema;
                 if (loadedSchema) {
                     formHistory.push(JSON.stringify(loadedSchema));
                     historyIndex++;
-                    console.log('✓ JSON form state saved. History length:', formHistory.length, 'Index:', historyIndex);
+                    console.log(' JSON form state saved. History length:', formHistory.length, 'Index:', historyIndex);
                 }
                 
                 // Attach change listener
                 if (builderInstance) {
-                    console.log('📡 Attaching change event listener to loaded builder');
+                    console.log(' Attaching change event listener to loaded builder');
                     builderInstance.on('change', function(schema) {
-                        console.log('📢 Change event fired! Components:', schema?.components?.length || 0);
+                        console.log(' Change event fired! Components:', schema?.components?.length || 0);
                         saveFormState();
                     });
                 }
@@ -1150,7 +1177,7 @@ function PreviewFormWithMode(mode) {
 
     if (mode === 'page') {
         // Store schema in sessionStorage and open new page
-        console.log('📄 Opening form preview in new page');
+        console.log(' Opening form preview in new page');
         
         // Get the form ID if the form has been saved.
         // Guard against the literal string "undefined"/"null" left behind by a
@@ -1160,14 +1187,14 @@ function PreviewFormWithMode(mode) {
             ? rawEditingFormId
             : null;
         if (rawEditingFormId && !editingFormId) {
-            console.warn('⚠️ Discarding invalid editingFormId in sessionStorage:', rawEditingFormId);
+            console.warn(' Discarding invalid editingFormId in sessionStorage:', rawEditingFormId);
             sessionStorage.removeItem('editingFormId');
         }
         
         // Ensure formSchema includes the _id
         if (editingFormId && !formSchema._id) {
             formSchema._id = editingFormId;
-            console.log('✅ Added editingFormId to schema._id:', editingFormId);
+            console.log(' Added editingFormId to schema._id:', editingFormId);
         }
 
         // Ensure formSchema carries the form version so submissions from the
@@ -1181,13 +1208,13 @@ function PreviewFormWithMode(mode) {
             } else {
                 formSchema._vid = 0;
             }
-            console.log('✅ Added version to schema._vid:', formSchema._vid);
+            console.log(' Added version to schema._vid:', formSchema._vid);
         }
 
         sessionStorage.setItem('previewFormSchema', JSON.stringify(formSchema));
         
         if (editingFormId) {
-            console.log('✅ Storing formId for preview:', editingFormId);
+            console.log(' Storing formId for preview:', editingFormId);
             sessionStorage.setItem('previewFormId', editingFormId);
         }
         
@@ -1312,13 +1339,13 @@ function PreviewFormWithMode(mode) {
 
             // Handle form submission - try the primary event
             form.on('submitForm', function(submission) {
-                console.log('🔔 SUBMITFORM EVENT FIRED!', submission);
+                console.log(' SUBMITFORM EVENT FIRED!', submission);
                 handleFormSubmission(submission, form, formContainer);
             });
 
             // Also try alternative events
             form.on('submit', function(submission) {
-                console.log('🔔 SUBMIT EVENT FIRED!', submission);
+                console.log(' SUBMIT EVENT FIRED!', submission);
                 handleFormSubmission(submission, form, formContainer);
             });
 
@@ -1442,10 +1469,12 @@ try {
                 // FIRST UPDATE - Show modal with disabled fields
                 console.log('First update - showing modal with disabled fields');
                 sessionStorage.setItem('hasSeenUpdateModal', 'true');
+                configureFormDetailsModal();
                 $('#formDetailsModal').modal('show');
             } else {
                 // NEW FORM MODE - Show modal for details
                 console.log('New form - showing modal for form details');
+                configureFormDetailsModal();
                 $('#formDetailsModal').modal('show');
             }
         });
@@ -1503,6 +1532,96 @@ try {
     console.error('Error setting up theme toggle:', err);
 }
 
+function configureFormDetailsModal() {
+    $('#formDetailsModal .modal-title').text(isResourceMode() ? 'Resource Details' : 'Form Details');
+
+    if (isResourceMode()) {
+        $('#resourceNameGroup').show();
+        $('#componentNameGroup').show();
+        $('#formTitleGroup').hide();
+        $('#formNameGroup').hide();
+        $('#tagsVersionRow').hide();
+
+        $('#resourceNameInput').prop('disabled', false);
+        $('#componentNameInput').prop('disabled', false);
+        $('#formTitleInput').val('');
+        $('#formNameInput').val('');
+        $('#tagContainer').empty();
+        $('#tagInput').val('');
+        $('#formVersionInput').val(0);
+        $('#saveFormDetails').text('Save').removeClass('btn-success').addClass('btn-primary');
+        return;
+    }
+
+    $('#resourceNameGroup').hide();
+    $('#componentNameGroup').hide();
+    $('#formTitleGroup').show();
+    $('#formNameGroup').show();
+    $('#tagsVersionRow').show();
+
+    $('#formTitleInput').val(currentFormName);
+    // Generate camelCase automatically for form name
+    let camelCase = currentFormName
+        .toLowerCase()
+        .replace(/(?:^\w|[A-Z]|\b\w)/g, (word, index) => index === 0 ? word.toLowerCase() : word.toUpperCase())
+        .replace(/\s+/g, '');
+    $('#formNameInput').val(camelCase);
+    
+    // Repopulate tags from current formTags array
+    $('#tagContainer').empty();
+    $('#tagInput').val('');
+    console.log(' Rendering', formTags.length, 'tags in modal');
+    if (formTags && formTags.length > 0) {
+        formTags.forEach(function(tag) {
+            const cleanTag = tag.trim();
+            if (cleanTag) {
+                $('#tagContainer').append(
+                    `<span class="tag-chip">
+                        ${cleanTag}
+                        <i class="bi bi-x tag-remove"></i>
+                    </span>`
+                );
+            }
+        });
+    }
+    
+    // Populate version if editing
+    var editingFormDataStr = sessionStorage.getItem('editingFormData');
+    if (editingFormDataStr) {
+        try {
+            var editingFormData = JSON.parse(editingFormDataStr);
+            if (editingFormData.versionId !== undefined && editingFormData.versionId !== null) {
+                $('#formVersionInput').val(editingFormData.versionId);
+                console.log('✓ Version populated:', editingFormData.versionId);
+            } else {
+                $('#formVersionInput').val(0);
+            }
+        } catch (e) {
+            console.error('Error parsing version from editing data:', e);
+            $('#formVersionInput').val(0);
+        }
+    } else {
+        $('#formVersionInput').val(0);
+    }
+    
+    // Check if in edit mode
+    if (editingFormDataStr) {
+        // EDIT MODE - Disable form title/name but keep tags editable
+        $('#formNameInput').prop('disabled', true);
+        $('#formTitleInput').prop('disabled', true);
+        $('#tagInput').prop('disabled', false);
+        $('#saveFormDetails').text('Update').removeClass('btn-primary').addClass('btn-success');
+        console.log('✓ Edit mode: Form title/name disabled, tags editable, button changed to Update');
+    } else {
+        // NEW FORM MODE - Enable form details fields and set button to Save
+        $('#formNameInput').prop('disabled', false);
+        $('#formTitleInput').prop('disabled', false);
+        $('#tagInput').prop('disabled', false);
+        $('#saveFormDetails').text('Save').removeClass('btn-success').addClass('btn-primary');
+        console.log('✓ Create mode: Form details enabled, button set to Save');
+    }
+}
+
 // Form Details Modal - Wait for jQuery to be available
 console.log('=== Checking jQuery availability ===');
 console.log('typeof $:', typeof $);
@@ -1510,79 +1629,14 @@ console.log('jQuery available:', typeof $ !== 'undefined');
 
 if (typeof $ !== 'undefined') {
     try {
-        console.log('✓ jQuery is available, initializing modal...');
+        console.log(' jQuery is available, initializing modal...');
 
         $('.edit-form-btn').click(function () {
-            console.log('✓✓ Edit button clicked!');
-            // Populate modal with current form name/title
-            $('#formTitleInput').val(currentFormName);
-            // Generate camelCase automatically for form name
-            let camelCase = currentFormName
-                .toLowerCase()
-                .replace(/(?:^\w|[A-Z]|\b\w)/g,
-                    (word, index) => index === 0
-                        ? word.toLowerCase()
-                        : word.toUpperCase())
-                .replace(/\s+/g, '');
-            $('#formNameInput').val(camelCase);
-            
-            // Repopulate tags from current formTags array
-            $('#tagContainer').empty();
-            $('#tagInput').val('');
-            console.log('🏷️ Rendering', formTags.length, 'tags in modal');
-            if (formTags && formTags.length > 0) {
-                formTags.forEach(function(tag) {
-                    const cleanTag = tag.trim();
-                    if (cleanTag) {
-                        $('#tagContainer').append(
-                            `<span class="tag-chip">
-                                ${cleanTag}
-                                <i class="bi bi-x tag-remove"></i>
-                            </span>`
-                        );
-                    }
-                });
-            }
-            
-            // Populate version if editing
-            var editingFormDataStr = sessionStorage.getItem('editingFormData');
-            if (editingFormDataStr) {
-                try {
-                    var editingFormData = JSON.parse(editingFormDataStr);
-                    if (editingFormData.versionId !== undefined && editingFormData.versionId !== null) {
-                        $('#formVersionInput').val(editingFormData.versionId);
-                        console.log('✓ Version populated:', editingFormData.versionId);
-                    } else {
-                        $('#formVersionInput').val(0);
-                    }
-                } catch (e) {
-                    console.error('Error parsing version from editing data:', e);
-                    $('#formVersionInput').val(0);
-                }
-            } else {
-                $('#formVersionInput').val(0);
-            }
-            
-            // Check if in edit mode
-            if (editingFormDataStr) {
-                // EDIT MODE - Disable form title/name but keep tags editable
-                $('#formNameInput').prop('disabled', true);
-                $('#formTitleInput').prop('disabled', true);
-                $('#tagInput').prop('disabled', false);
-                $('#saveFormDetails').text('Update').removeClass('btn-primary').addClass('btn-success');
-                console.log('✓ Edit mode: Form title/name disabled, tags editable, button changed to Update');
-            } else {
-                // NEW FORM MODE - Enable form details fields and set button to Save
-                $('#formNameInput').prop('disabled', false);
-                $('#formNameInput').prop('disabled', false);
-                $('#tagInput').prop('disabled', false);
-                $('#saveFormDetails').text('Save').removeClass('btn-success').addClass('btn-primary');
-                console.log('✓ Create mode: Form details enabled, button set to Save');
-            }
-            
-            console.log('✓ Modal populated with form data');
+            console.log(' Edit button clicked!');
+            configureFormDetailsModal();
+            console.log(' Modal populated with form data');
             $('#formDetailsModal').modal('show');
-            console.log('✓ Modal opened');
+            console.log(' Modal opened');
         });
 
         $('#formTitleInput').on('input', function () {
@@ -1677,98 +1731,170 @@ if (typeof $ !== 'undefined') {
 
         // Save Form Details Button Handler
         $('#saveFormDetails').click(function () {
-            const newFormName = $('#formTitleInput').val().trim();
-            
-            if (!newFormName) {
-                alert('Form name cannot be empty');
-                return;
-            }
-            
-            if (!builderInstance) {
-                alert('Builder not loaded yet');
-                return;
-            }
+            if (isResourceMode()) {
+                // Handle Add Resource flow - just save Resource/Component names
+                const resourceName = $('#resourceNameInput').val().trim();
+                const componentName = $('#componentNameInput').val().trim();
 
-            const formSchema = builderInstance.schema;
-            
-            if (!formSchema || !formSchema.components || formSchema.components.length === 0) {
-                alert('No form created yet. Please add components first.');
-                return;
-            }
-
-            // Validate and auto-fix duplicate API keys before saving
-            var errorDuplicates = validateAndAutoFixKeys(builderInstance);
-            if (errorDuplicates) {
-                showDuplicateKeyError(errorDuplicates, builderInstance);
-                $(this).prop('disabled', false).text('Save');
-                return;
-            }
-
-            // Re-fetch schema in case auto-fix modified keys
-            const finalSchema = builderInstance.schema;
-            
-            const selectedVersion = parseInt($('#formVersionInput').val(), 10) || 0;
-            $('#formVersionInput').val(selectedVersion);
-
-            // Update the current form name
-            currentFormName = newFormName;
-            
-            // Update the form name in the navbar
-            $('.form-name-input').val(newFormName);
-            
-            console.log('✓ Form details prepared:', {
-                formName: newFormName,
-                formTitle: $('#formTitleInput').val(),
-                tags: formTags,
-                schema: finalSchema
-            });
-            
-            // Disable the save button while saving
-            $(this).prop('disabled', true).text('Saving...');
-            const self = this;
-            
-            // Check if we're updating an existing form
-            var editingFormDataStr = sessionStorage.getItem('editingFormData');
-            
-            if (editingFormDataStr) {
-                // Update existing form
-                try {
-                    var editingFormData = JSON.parse(editingFormDataStr);
-                    console.log('Updating existing form:', editingFormData.id);
-                    
-                    var updateData = {
-                        id: editingFormData.id,
-                        name: editingFormData.name,
-                        title: $('#formTitleInput').val() || currentFormName,
-                        tags: formTags,
-                        components: JSON.stringify(finalSchema),
-                        versionId: selectedVersion,
-                        // Include tenant ID if this form belongs to a tenant
-                        tenantId: editingFormData.tenantId || sessionStorage.getItem('editingFormTenantId')
-                    };
-                    
-                    FormBuilderApi.updateForm(updateData,
-                        function(response) {
-                            console.log('Form updated successfully:', response);
-                        
-                            $('#formDetailsModal').modal('hide');
-                            alert('Form updated successfully!');
-                            $(self).prop('disabled', false).text('Update');
-                        },
-                        function(error) {
-                            console.error('Error updating form:', error);
-                            alert('Error updating form: ' + error);
-                            $(self).prop('disabled', false).text('Update');
-                        }
-                    );
-                } catch (e) {
-                    console.error('Error parsing editing form data:', e);
-                    alert('Error updating form');
-                    $(self).prop('disabled', false).text('Update');
+                if (!resourceName || !componentName) {
+                    alert('Please enter the resource and component name');
+                    return;
                 }
-            } else {
-                // Save new form
+
+                if (!builderInstance) {
+                    alert('Builder not loaded yet');
+                    return;
+                }
+
+                const formSchema = builderInstance.schema;
+
+                if (!formSchema || !formSchema.components || formSchema.components.length === 0) {
+                    alert('No form created yet. Please add components first.');
+                    return;
+                }
+
+                // Validate and auto-fix duplicate API keys before saving
+                var errorDuplicates = validateAndAutoFixKeys(builderInstance);
+                if (errorDuplicates) {
+                    showDuplicateKeyError(errorDuplicates, builderInstance);
+                    $(this).prop('disabled', false).text('Save');
+                    return;
+                }
+
+                const finalSchema = builderInstance.schema;
+
+                // Disable the save button while saving
+                $(this).prop('disabled', true).text('Saving...');
+                const self = this;
+
+                // The palette drops resourceJson in as a single component (see the
+                // getComponentInfo patch), so wrap the builder's components in a panel
+                // rather than saving the whole form schema.
+                var resourceComponent = {
+                    type: 'panel',
+                    title: componentName,
+                    label: componentName,
+                    key: componentName.replace(/[^A-Za-z0-9]+/g, '') || 'resourcePanel',
+                    input: false,
+                    components: finalSchema.components
+                };
+
                 var saveData = {
+                    resourceType: resourceName,
+                    componentName: componentName,
+                    description: '',
+                    json: JSON.stringify(resourceComponent)
+                };
+
+                FormBuilderApi.saveResource(saveData,
+                    function(response) {
+                        console.log('Resource saved successfully:', response);
+                        $('#formDetailsModal').modal('hide');
+                        alert('Resource saved successfully!');
+                        // There is no update endpoint for resources, so leave the builder
+                        // rather than let a second Save create a duplicate.
+                        window.location.href = 'addResource.html';
+                    },
+                    function(error) {
+                        console.error('Error saving resource:', error);
+                        alert('Error saving resource: ' + error);
+                        $(self).prop('disabled', false).text('Save');
+                    }
+                );
+            } else {
+                // Original Form Details flow
+                const newFormName = $('#formTitleInput').val().trim();
+                
+                if (!newFormName) {
+                    alert('Form name cannot be empty');
+                    return;
+                }
+                
+                if (!builderInstance) {
+                    alert('Builder not loaded yet');
+                    return;
+                }
+
+                const formSchema = builderInstance.schema;
+                
+                if (!formSchema || !formSchema.components || formSchema.components.length === 0) {
+                    alert('No form created yet. Please add components first.');
+                    return;
+                }
+
+                // Validate and auto-fix duplicate API keys before saving
+                var errorDuplicates = validateAndAutoFixKeys(builderInstance);
+                if (errorDuplicates) {
+                    showDuplicateKeyError(errorDuplicates, builderInstance);
+                    $(this).prop('disabled', false).text('Save');
+                    return;
+                }
+
+                // Re-fetch schema in case auto-fix modified keys
+                const finalSchema = builderInstance.schema;
+                
+                const selectedVersion = parseInt($('#formVersionInput').val(), 10) || 0;
+                $('#formVersionInput').val(selectedVersion);
+
+                // Update the current form name
+                currentFormName = newFormName;
+                
+                // Update the form name in the navbar
+                $('.form-name-input').val(newFormName);
+                
+                console.log('✓ Form details prepared:', {
+                    formName: newFormName,
+                    formTitle: $('#formTitleInput').val(),
+                    tags: formTags,
+                    schema: finalSchema
+                });
+                
+                // Disable the save button while saving
+                $(this).prop('disabled', true).text('Saving...');
+                const self = this;
+                
+                // Check if we're updating an existing form
+                var editingFormDataStr = sessionStorage.getItem('editingFormData');
+                
+                if (editingFormDataStr) {
+                    // Update existing form
+                    try {
+                        var editingFormData = JSON.parse(editingFormDataStr);
+                        console.log('Updating existing form:', editingFormData.id);
+                        
+                        var updateData = {
+                            id: editingFormData.id,
+                            name: editingFormData.name,
+                            title: $('#formTitleInput').val() || currentFormName,
+                            tags: formTags,
+                            components: JSON.stringify(finalSchema),
+                            versionId: selectedVersion,
+                            // Include tenant ID if this form belongs to a tenant
+                            tenantId: editingFormData.tenantId || sessionStorage.getItem('editingFormTenantId')
+                        };
+                        
+                        FormBuilderApi.updateForm(updateData,
+                            function(response) {
+                                console.log('Form updated successfully:', response);
+                            
+                                $('#formDetailsModal').modal('hide');
+                                alert('Form updated successfully!');
+                                $(self).prop('disabled', false).text('Update');
+                            },
+                            function(error) {
+                                console.error('Error updating form:', error);
+                                alert('Error updating form: ' + error);
+                                $(self).prop('disabled', false).text('Update');
+                            }
+                        );
+                    } catch (e) {
+                        console.error('Error parsing editing form data:', e);
+                        alert('Error updating form');
+                        $(self).prop('disabled', false).text('Update');
+                    }
+                } else {
+                    // Save new form
+                    var saveData = {
                     name: newFormName.replace(/\s+/g, '-').toLowerCase(),
                     title: newFormName,
                     tags: formTags,
@@ -1824,6 +1950,7 @@ if (typeof $ !== 'undefined') {
                         $(self).prop('disabled', false).text('Save');
                     }
                 );
+            }
             }
         });
 
