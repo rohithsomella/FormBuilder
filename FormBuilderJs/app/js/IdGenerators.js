@@ -107,9 +107,10 @@ function validateAndAutoFixKeys(builderInstance) {
         var counters = {};
         FormioUtils.eachComponent(formComponents, function(component) {
             if (toFix.hasOwnProperty(component.key)) {
-                if (!counters[component.key]) counters[component.key] = 1;
-                component.key = component.key + counters[component.key];
-                counters[component.key]++;
+                // Count by the original key so each duplicate gets its own suffix
+                var originalKey = component.key;
+                counters[originalKey] = (counters[originalKey] || 0) + 1;
+                component.key = originalKey + counters[originalKey];
                 fixedCount++;
             }
         }, true);

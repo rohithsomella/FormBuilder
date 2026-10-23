@@ -158,7 +158,10 @@ accept=".json">
                     <input type="text"
                            class="form-control"
                            id="resourceNameInput"
-                           placeholder="Enter resource name">
+                           list="resourceTypeOptions"
+                           autocomplete="off"
+                           placeholder="Enter or pick a resource name">
+                    <datalist id="resourceTypeOptions"></datalist>
                 </div>
 
                 <!-- Component Name (for Add Resource flow) -->
