@@ -41,8 +41,8 @@
             <div class="resource-list-header">
                 <h3><i class="bi bi-database"></i> Add New Resource</h3>
                 <div class="button-group">
-                    <button class="btn btn-create-form" onclick="window.location.href='index.html?fromAddResource=true'" title="Create Form">
-                        <i class="bi bi-file-earmark-plus"></i> Create Form
+                    <button class="btn btn-create-form" onclick="window.location.href='index.html?fromAddResource=true&type=resource'" title="Create Resource">
+                        <i class="bi bi-file-earmark-plus"></i> Create Resource
                     </button>
                     <button class="btn btn-primary add-btn" data-type="resource" title="Add Resource">
                         <i class="bi bi-plus-lg"></i> Add
@@ -60,9 +60,14 @@
         <div class="resource-list-card">
             <div class="resource-list-header">
                 <h3><i class="bi bi-puzzle"></i> Add New Component</h3>
-                <button class="btn btn-primary add-btn" data-type="component" title="Add Component">
-                    <i class="bi bi-plus-lg"></i> Add
-                </button>
+                <div class="button-group">
+                    <button class="btn btn-create-component" onclick="window.location.href='index.html?fromAddResource=true&type=component'" title="Create Component">
+                        <i class="bi bi-file-earmark-plus"></i> Create Component
+                    </button>
+                    <button class="btn btn-primary add-btn" data-type="component" title="Add Component">
+                        <i class="bi bi-plus-lg"></i> Add
+                    </button>
+                </div>
             </div>
             <div class="resource-list-body" id="componentList">
                 <div class="empty-state">

@@ -154,14 +154,18 @@ accept=".json">
 
                 <!-- Resource Name (for Add Resource flow) -->
                 <div class="form-group" id="resourceNameGroup" style="display:none;">
-                    <label>Resource Name <span class="required">*</span></label>
+                    <label for="resourceNameSelect">Resource Name <span class="required">*</span></label>
+                    <!-- Options are filled from /api/resources in main.js -->
+                    <select class="form-control" id="resourceNameSelect">
+                        <option value="">-- Select Resource --</option>
+                    </select>
+                    <!-- Shown only when "+ New resource..." is picked in the dropdown -->
                     <input type="text"
-                           class="form-control"
-                           id="resourceNameInput"
-                           list="resourceTypeOptions"
+                           class="form-control mt-2"
+                           id="newResourceNameInput"
                            autocomplete="off"
-                           placeholder="Enter or pick a resource name">
-                    <datalist id="resourceTypeOptions"></datalist>
+                           placeholder="Enter new resource name"
+                           style="display:none;">
                 </div>
 
                 <!-- Component Name (for Add Resource flow) -->

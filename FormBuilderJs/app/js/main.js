@@ -98,6 +98,65 @@ window.AppLoader = (function () {
 
 console.log("Loaded:", Formio);
 
+// ===== GLOBAL DRAG-AND-DROP FIX (Document Level) =====
+// Install global dragstart listener in capture phase BEFORE Formio gets it
+document.addEventListener('dragstart', function(e) {
+    const target = e.target;
+    const groupContainer = target.closest('[class*="formcomponent-group"]');
+    const isComponent = target.classList.contains('formcomponent');
+    
+    // Log all dragstart attempts for debugging
+    const element = target.tagName + (target.id ? '#' + target.id : '') + (target.className ? '.' + target.className.split(' ')[0] : '');
+    const group = groupContainer ? (groupContainer.getAttribute('data-key') || 'unknown') : 'none';
+    console.log(`🔍 Dragstart on: ${element}, Group: ${group}, IsComponent: ${isComponent}`);
+    
+    // If the target is a component inside a group, allow it (component handles it)
+    if (isComponent) {
+        console.log('✅ Global: Allowing dragstart on component');
+        return;
+    }
+    
+    // If we're trying to drag a group container, BLOCK it COMPLETELY
+    if (groupContainer && !isComponent) {
+        console.log('🚫 Global: BLOCKING dragstart on group container:', groupContainer.getAttribute('data-key'));
+        e.preventDefault();
+        e.stopPropagation();
+        e.stopImmediatePropagation();
+        return false;
+    }
+}, true); // Capture phase - intercept BEFORE Formio
+
+// MOST AGGRESSIVE: Block drag on ANY element with formcomponent-group class
+document.addEventListener('dragstart', function(e) {
+    if (e.target.classList.contains('formcomponent-group') || 
+        e.target.closest('[class*="formcomponent-group"]')) {
+        const group = e.target.closest('[class*="formcomponent-group"]');
+        if (group && !e.target.classList.contains('formcomponent')) {
+            console.log('🚫🚫 MOST AGGRESSIVE: Blocking drag on group');
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            return false;
+        }
+    }
+}, true);
+
+// Also block drag at mousedown for components inside groups
+document.addEventListener('mousedown', function(e) {
+    const target = e.target;
+    const comp = target.closest('.formcomponent');
+    const groupContainer = target.closest('[class*="formcomponent-group"]');
+    
+    // If mousedown is on a component, stop it from bubbling to group
+    if (comp && groupContainer && comp !== groupContainer) {
+        // Check if this is actually a direct mousedown on the component (not just within group)
+        if (comp.contains(target)) {
+            e.stopPropagation();
+            console.log('✅ Global: Stopped mousedown propagation from component to group');
+        }
+    }
+}, true); // Capture phase
+
 // Initialize Bootstrap tooltips
 $(function() {
     $('[data-toggle="tooltip"]').tooltip();
@@ -139,8 +198,49 @@ function getDefaultFormName() {
     return isResourceMode() ? 'Untitled Resource' : 'Untitled Form';
 }
 
-// Existing resource types from /api/resources, used to suggest and normalise Resource Name
+// Existing resource types from /api/resources, listed in the Resource Name dropdown
 let knownResourceTypes = [];
+
+// Value of the "+ New resource..." entry in the Resource Name dropdown
+const NEW_RESOURCE_OPTION = '__new_resource__';
+
+// Rebuild the Resource Name dropdown from knownResourceTypes, keeping the current choice
+function populateResourceNameSelect() {
+    const select = $('#resourceNameSelect');
+    const current = select.val();
+
+    select.empty().append($('<option>').val('').text('-- Select Resource --'));
+    knownResourceTypes.forEach(type => {
+        select.append($('<option>').val(type).text(type));
+    });
+    select.append($('<option>').val(NEW_RESOURCE_OPTION).text('+ New resource...'));
+
+    if (current && select.find('option').filter((i, opt) => opt.value === current).length) {
+        select.val(current);
+    }
+    syncNewResourceNameInput();
+}
+
+// The free-text name box is only for creating a resource that is not in the dropdown
+function syncNewResourceNameInput() {
+    const isNew = $('#resourceNameSelect').val() === NEW_RESOURCE_OPTION;
+    $('#newResourceNameInput').toggle(isNew);
+    return isNew;
+}
+
+// Resource name chosen in the Resource Details modal ('' if none)
+function getSelectedResourceName() {
+    const selected = $('#resourceNameSelect').val() || '';
+    if (selected !== NEW_RESOURCE_OPTION) {
+        return selected;
+    }
+
+    const typed = $('#newResourceNameInput').val().trim();
+    // Reuse an existing resource's spelling so "address" joins "Address"
+    // instead of creating a second palette group
+    const existingType = knownResourceTypes.find(t => t.toLowerCase() === typed.toLowerCase());
+    return existingType || typed;
+}
 
 // Form details tracking
 let currentFormName = getDefaultFormName();
@@ -165,6 +265,187 @@ function clearBuilderSessionState() {
     sessionStorage.removeItem('copyingFormData');
     sessionStorage.removeItem('hasSeenUpdateModal');
     clearPreviewSessionStorage();
+}
+
+// CRITICAL FIX: Helper function to fix drag-and-drop for ALL component groups
+function fixAllComponentGroupsDragAndDrop(builder) {
+    if (!builder) return;
+    
+    console.log('Applying drag-and-drop fix for ALL component groups...');
+    
+    // Wait for sidebar to render
+    setTimeout(function() {
+        const sidebar = document.querySelector('.formcomponents');
+        if (!sidebar) {
+            console.log('Sidebar not found');
+            return;
+        }
+        
+        // Function to apply fix to all groups
+        function applyDragFixToAllGroups() {
+            // Get ALL component groups (Basic, Advanced, Layout, Data, Premium, Custom Resource, etc.)
+            const allGroups = sidebar.querySelectorAll('[class*="formcomponent-group"]');
+            console.log('Found', allGroups.length, 'component groups - applying drag fix');
+            
+            allGroups.forEach(group => {
+                if (group.hasAttribute('data-drag-fix-applied')) return; // Skip if already processed
+                
+                const groupKey = group.getAttribute('data-key');
+                console.log('Processing group:', groupKey);
+                
+                // CRITICAL: Disable draggability on the group container itself
+                group.draggable = false;
+                group.setAttribute('draggable', 'false');
+                group.setAttribute('data-drag-fix-applied', 'true');
+                
+                // CRITICAL: Prevent any drag events on the group itself
+                group.addEventListener('dragstart', function(e) {
+                    console.log('🚫 Blocked dragstart on group container:', groupKey);
+                    e.preventDefault();
+                    e.stopPropagation();
+                    return false;
+                }, true);
+                
+                group.addEventListener('dragover', function(e) {
+                    e.preventDefault();
+                }, true);
+                
+                group.addEventListener('drag', function(e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                }, true);
+                
+                // Get group title/header
+                const groupTitle = group.querySelector('.formcomponent-group-title');
+                
+                // Get all individual components in this group
+                const components = group.querySelectorAll(':scope > .formcomponent');
+                
+                console.log('Group:', groupKey, '- Direct child components:', components.length);
+                
+                if (components && components.length > 0) {
+                    components.forEach((comp, index) => {
+                        if (comp.hasAttribute('data-drag-fix-applied')) return;
+                        
+                        const compKey = comp.getAttribute('data-key');
+                        
+                        // Enable dragging on component itself
+                        comp.draggable = true;
+                        comp.setAttribute('draggable', 'true');
+                        comp.setAttribute('data-drag-fix-applied', 'true');
+                        
+                        // CRITICAL: Handle dragstart - ensure component is drag source
+                        comp.addEventListener('dragstart', function(e) {
+                            console.log('✅ Dragstart on component:', compKey);
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.stopPropagation(); // STOP bubbling to parent group
+                        }, false);
+                        
+                        // CRITICAL: Prevent mousedown propagation to parent group
+                        comp.addEventListener('mousedown', function(e) {
+                            console.log('✅ Mousedown on component:', compKey);
+                            e.stopPropagation();
+                        }, true);
+                        
+                        // Prevent touch events from bubbling
+                        comp.addEventListener('touchstart', function(e) {
+                            console.log('✅ Touchstart on component:', compKey);
+                            e.stopPropagation();
+                        }, true);
+                        
+                        // Visual feedback
+                        comp.style.cursor = 'grab';
+                        comp.style.userSelect = 'none';
+                    });
+                }
+                
+                // Prevent group header from being draggable
+                if (groupTitle) {
+                    groupTitle.draggable = false;
+                    groupTitle.setAttribute('draggable', 'false');
+                    groupTitle.style.pointerEvents = 'auto';
+                    groupTitle.style.cursor = 'pointer';
+                    groupTitle.style.userSelect = 'none';
+                    
+                    // Prevent drag on group title
+                    groupTitle.addEventListener('dragstart', function(e) {
+                        console.log('🚫 Blocked dragstart on group title:', groupKey);
+                        e.preventDefault();
+                        e.stopPropagation();
+                        return false;
+                    }, true);
+                    
+                    // Prevent mousedown propagation on group title
+                    groupTitle.addEventListener('mousedown', function(e) {
+                        console.log('✅ Mousedown on group title (expand/collapse):', groupKey);
+                        e.stopPropagation();
+                    }, true);
+                }
+            });
+        }
+        
+        // Apply fix initially
+        applyDragFixToAllGroups();
+        
+        // Set up MutationObserver to apply fix to dynamically added components
+        const observer = new MutationObserver(function(mutations) {
+            applyDragFixToAllGroups();
+        });
+        
+        observer.observe(sidebar, {
+            childList: true,
+            subtree: true,
+            attributes: false
+        });
+        
+        console.log('✅ Drag-and-drop fix applied to ALL component groups with continuous monitoring');
+    }, 100);
+}
+
+// CRITICAL FIX: Helper function to fix drag-and-drop for custom resource subgroups
+function fixCustomResourceDragAndDrop(builder) {
+    if (!builder) return;
+    
+    console.log('🔧 Setting up continuous custom resource drag-and-drop monitoring...');
+    
+    // Repeatedly check and fix custom resources every 200ms
+    const fixInterval = setInterval(function() {
+        const sidebar = document.querySelector('.formcomponents');
+        if (!sidebar) return;
+        
+        // Find custom resource section
+        const customResourceSection = sidebar.querySelector('[data-key="customResource"]');
+        if (!customResourceSection) return; // Not loaded yet
+        
+        // Clear interval once we find custom resources and fix them
+        clearInterval(fixInterval);
+        console.log('✅ Found custom resources, applying fix...');
+        
+        // Disable dragging on custom resource container and all subgroups
+        const allGroups = customResourceSection.querySelectorAll('[class*="formcomponent-group"]');
+        allGroups.forEach(group => {
+            group.draggable = false;
+            group.setAttribute('draggable', 'false');
+            group.style.pointerEvents = 'auto';
+        });
+        
+        // Enable dragging on all components
+        const allComponents = customResourceSection.querySelectorAll('.formcomponent');
+        allComponents.forEach(comp => {
+            comp.draggable = true;
+            comp.setAttribute('draggable', 'true');
+            comp.style.cursor = 'grab';
+        });
+        
+        console.log('✅ Custom resource drag-and-drop fix applied');
+        
+    }, 200);
+    
+    // Stop checking after 10 seconds (custom resources should definitely be loaded by then)
+    setTimeout(function() {
+        clearInterval(fixInterval);
+        console.log('ℹ️ Custom resource fix monitor stopped');
+    }, 10000);
 }
 
 //
@@ -253,7 +534,15 @@ function loadFormJsonIntoBuilder(formJson) {
         return Formio.builder(
             document.getElementById('builder'),
             formJson
-        );
+        ).then(function(builder) {
+            // Immediately apply drag-and-drop fix when builder is created
+            console.log('✅ Builder created in loadFormJsonIntoBuilder - applying drag-drop fix immediately');
+            setTimeout(function() {
+                fixAllComponentGroupsDragAndDrop(builder);
+                fixCustomResourceDragAndDrop(builder);
+            }, 50);
+            return builder;
+        });
     } catch (ex) {
         console.error('Error loading form JSON:', ex);
         alert('Invalid form JSON');
@@ -387,6 +676,10 @@ const performUndo = function() {
                 builderInstance = newBuilder;
                 console.log('Builder recreated for undo');
                 
+                // Apply drag-and-drop fix for ALL component groups
+                fixAllComponentGroupsDragAndDrop(builderInstance);
+                fixCustomResourceDragAndDrop(builderInstance);
+                
                 // Re-attach the change listener
                 if (builderInstance) {
                     console.log('Attaching change listener after undo');
@@ -430,6 +723,10 @@ const performRedo = function() {
             .then(function(newBuilder) {
                 builderInstance = newBuilder;
                 console.log('Builder recreated for redo');
+                
+                // Apply drag-and-drop fix for ALL component groups
+                fixAllComponentGroupsDragAndDrop(builderInstance);
+                fixCustomResourceDragAndDrop(builderInstance);
                 
                 // Re-attach the change listener
                 if (builderInstance) {
@@ -583,6 +880,12 @@ loadFormJsonIntoBuilder(initialFormSchema)
     builderInstance = builder;
     console.log("Builder Loaded", builder);
 
+    // Apply drag-and-drop fix for ALL component groups (Basic, Advanced, Layout, Data, Premium, Custom Resource, etc.)
+    fixAllComponentGroupsDragAndDrop(builderInstance);
+    
+    // Also apply custom resource specific fixes
+    fixCustomResourceDragAndDrop(builderInstance);
+
     // NOTE: Do NOT clear sessionStorage here - we need editingFormData for the Save button!
     // It will be cleared AFTER successful update/save
 
@@ -643,12 +946,9 @@ loadFormJsonIntoBuilder(initialFormSchema)
                 });
             }
 
-            // Offer existing resource types as suggestions in the Resource Details modal
+            // List existing resource types in the Resource Details modal dropdown
             knownResourceTypes = resourceGroups.map(g => g.resourceType).filter(Boolean);
-            const resourceTypeOptions = $('#resourceTypeOptions').empty();
-            knownResourceTypes.forEach(type => {
-                resourceTypeOptions.append($('<option>').attr('value', type));
-            });
+            populateResourceNameSelect();
             
             if (!builderInstance.groups) {
                 builderInstance.groups = {};
@@ -682,7 +982,7 @@ loadFormJsonIntoBuilder(initialFormSchema)
             
             // Add subgroups for each resource type
             if (resourceGroups && Array.isArray(resourceGroups)) {
-                resourceGroups.forEach((resourceGroup, groupIndex) => {
+                resourceGroups.forEach((resourceGroup) => {
                     const resourceType = resourceGroup.resourceType || 'Unknown';
                     const resourceKey = `customResource-${resourceType.replace(/\s+/g, '-')}`;
                     
@@ -691,7 +991,8 @@ loadFormJsonIntoBuilder(initialFormSchema)
                         title: resourceType,
                         components: {},
                         componentOrder: [],
-                        default: groupIndex === 0,
+                        // Every resource starts collapsed; the user opens the one they need
+                        default: false,
                     };
                     
                     // Parse components list
@@ -791,6 +1092,14 @@ loadFormJsonIntoBuilder(initialFormSchema)
                     builderInstance.redraw();
                     console.log('Builder redrawn (using redraw)');
                 }
+                
+                // CRITICAL: Apply drag-and-drop fix AFTER custom resources are rendered
+                console.log('Applying drag-and-drop fix to newly rendered custom resources...');
+                setTimeout(function() {
+                    fixAllComponentGroupsDragAndDrop(builderInstance);
+                    fixCustomResourceDragAndDrop(builderInstance);
+                    console.log('✅ Drag-and-drop fix applied to custom resources');
+                }, 200); // Wait for redraw to complete
             }
         })
         .catch(error => {
@@ -1555,7 +1864,9 @@ function configureFormDetailsModal() {
         $('#formNameGroup').hide();
         $('#tagsVersionRow').hide();
 
-        $('#resourceNameInput').prop('disabled', false);
+        $('#resourceNameSelect').prop('disabled', false);
+        $('#newResourceNameInput').prop('disabled', false);
+        syncNewResourceNameInput();
         $('#componentNameInput').prop('disabled', false);
         $('#formTitleInput').val('');
         $('#formNameInput').val('');
@@ -1665,11 +1976,11 @@ function getValidatedBuilderSchema(saveButton) {
 
 // Add Resource flow: save the builder's components as one custom resource component
 function saveResourceFromBuilder(saveButton) {
-    let resourceName = $('#resourceNameInput').val().trim();
+    const resourceName = getSelectedResourceName();
     const componentName = $('#componentNameInput').val().trim();
 
     if (!resourceName || !componentName) {
-        alert('Please enter the resource and component name');
+        alert('Please select a resource and enter the component name');
         return;
     }
 
@@ -1677,13 +1988,6 @@ function saveResourceFromBuilder(saveButton) {
     if (componentName.indexOf(',') !== -1) {
         alert('Component name cannot contain commas');
         return;
-    }
-
-    // Reuse an existing resource's spelling so "address" joins "Address"
-    // instead of creating a second palette group
-    const existingType = knownResourceTypes.find(t => t.toLowerCase() === resourceName.toLowerCase());
-    if (existingType) {
-        resourceName = existingType;
     }
 
     const finalSchema = getValidatedBuilderSchema(saveButton);
@@ -1746,6 +2050,12 @@ if (typeof $ !== 'undefined') {
             console.log('Modal populated with form data');
             $('#formDetailsModal').modal('show');
             console.log('Modal opened');
+        });
+
+        $('#resourceNameSelect').on('change', function () {
+            if (syncNewResourceNameInput()) {
+                $('#newResourceNameInput').trigger('focus');
+            }
         });
 
         $('#formTitleInput').on('input', function () {

@@ -895,6 +895,13 @@ export default class WebformBuilder extends Component {
         if (el.classList.contains('no-drag')) {
           moves = false;
         }
+
+        // Subgroup panels (e.g. each resource type under "Custom Resource") are direct children of the
+        // parent group's sidebar container, so dragula would let the whole panel be dragged.
+        // Only the components inside a subgroup should be draggable.
+        if (el.classList.contains('form-builder-panel')) {
+          moves = false;
+        }
         return moves;
       },
       copy(el) {
